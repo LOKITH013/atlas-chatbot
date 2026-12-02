@@ -1,0 +1,157 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  EMPLOYEE
+  MANAGER
+  ADMIN
+}
+
+enum ProjectStatus {
+  ACTIVE
+  ARCHIVED
+  COMPLETED
+}
+
+enum TimesheetStatus {
+  DRAFT
+  SUBMITTED
+  APPROVED
+  REJECTED
+}
+
+model User {
+  id           String    @id @default(cuid())
+  fullName     String
+  email        String    @unique
+  passwordHash String
+  googleSubject String?  @unique
+  forcePasswordChange Boolean @default(false)
+  role         Role      @default(EMPLOYEE)
+  department   String?
+  designation  String?
+  managerId    String?
+  manager      User?     @relation("ManagerEmployees", fields: [managerId], references: [id])
+  employees    User[]    @relation("ManagerEmployees")
+  isActive     Boolean   @default(true)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  timesheets   Timesheet[]
+  projectMembers ProjectMember[]
+  notifications Notification[]
+  approvalActions ApprovalHistory[]
+  approvals    Timesheet[] @relation("TimesheetApprover")
+  chatbotMessages ChatbotMessage[]
+}
+
+model Project {
+  id          String   @id @default(cuid())
+  projectName String
+  projectCode String   @unique
+  description String?
+  status      ProjectStatus @default(ACTIVE)
+  startDate   DateTime?
+  endDate     DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  members     ProjectMember[]
+  timesheets  Timesheet[]
+
+  @@index([status])
+}
+
+model ProjectMember {
+  id         String   @id @default(cuid())
+  projectId  String
+  employeeId String
+  assignedAt DateTime @default(now())
+  project    Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  employee   User     @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, employeeId])
+  @@index([employeeId])
+}
+
+model TaskCategory {
+  id           String  @id @default(cuid())
+  categoryName String  @unique
+  description  String?
+  isActive     Boolean @default(true)
+}
+
+model Timesheet {
+  id            String          @id @default(cuid())
+  employeeId    String
+  projectId     String
+  entryDate     DateTime
+  totalHours    Decimal         @db.Decimal(5, 2)
+  status        TimesheetStatus @default(DRAFT)
+  submittedAt   DateTime?
+  approvedBy    String?
+  approvedAt    DateTime?
+  managerComment String?
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+  employee      User            @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  project       Project         @relation(fields: [projectId], references: [id])
+  approver      User?           @relation("TimesheetApprover", fields: [approvedBy], references: [id])
+  tasks         TimesheetTask[]
+  history       ApprovalHistory[]
+
+  @@unique([employeeId, projectId, entryDate])
+  @@index([employeeId, status])
+  @@index([entryDate])
+}
+
+model TimesheetTask {
+  id          String    @id @default(cuid())
+  timesheetId String
+  taskName    String
+  taskType    String
+  hours       Decimal   @db.Decimal(5, 2)
+  description String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  timesheet   Timesheet @relation(fields: [timesheetId], references: [id], onDelete: Cascade)
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  title     String
+  message   String
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead])
+}
+
+model ApprovalHistory {
+  id          String    @id @default(cuid())
+  timesheetId String
+  actionBy    String
+  action      String
+  comment     String?
+  createdAt   DateTime  @default(now())
+  timesheet   Timesheet @relation(fields: [timesheetId], references: [id], onDelete: Cascade)
+  actor       User      @relation(fields: [actionBy], references: [id])
+}
+
+model ChatbotMessage {
+  id        String   @id @default(cuid())
+  userId    String
+  role      String
+  content   String
+  intent    String?
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
